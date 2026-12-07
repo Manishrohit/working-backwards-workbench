@@ -1,30 +1,29 @@
 # Working Backwards Workbench
 
-A free, private writing toolkit for the documents teams run on. Everything runs in the browser; nothing is uploaded.
+A free, private writing toolkit for the documents teams run on. Everything runs in your browser; nothing is uploaded.
 
-- **Doc Linter**: flags vague words, passive voice, claims without numbers and long sentences; checks for key sections; gives a 0-100 clarity score.
+**Live:** https://working-backwards-workbench.amplify.app/
+
+- **Doc Linter**: flags vague words, passive voice, claims without numbers and long sentences; checks for key sections; gives a 0-100 clarity score. Click a highlight to apply a suggested fix.
 - **PRFAQ Builder**: guided customer-first press release and FAQ, exported as markdown.
-- **Incident Review**: timeline, 5 Whys, blameless-tone check and action items that must have an owner and date.
+- **Incident Review**: timeline, 5 Whys, a blameless-tone check, and action items that must have an owner and date.
 
-## Architecture
-- **Frontend:** plain JS + Vite, no framework. All analysis runs in the browser.
-- **Auth:** Amazon Cognito (email + password), defined in `amplify/auth/resource.ts`.
-- **Data:** AppSync + DynamoDB (on-demand), one `Draft` record per tool per user with owner-only access, defined in `amplify/data/resource.ts`.
-- **Hosting:** AWS Amplify Hosting, built from `amplify.yml`.
-- Signed out, the app works fully offline-first and stores drafts in localStorage. Signed in, drafts also sync to your account. If you edit while drafts are loading, your edit wins; if the cloud copy differs from a non-empty local draft you are asked before it is replaced.
+## How it works
+- Plain JavaScript + Vite, no framework. All analysis is rule-based and runs client-side, so it is instant and works offline after first load.
+- Drafts are saved in the browser's localStorage only. There is no account and no server-side storage.
+- Hosted on AWS Amplify Hosting.
 
 ## Run locally
 ```
 npm install
-npm run dev          # local mode, no cloud
-npx ampx sandbox     # optional: deploys a personal backend and writes amplify_outputs.json; restart dev to enable sign-in
+npm run dev
 ```
 
-## Deploy
-Push to GitHub, create an Amplify app from the repo and choose the branch. Amplify reads `amplify.yml`, deploys the backend and builds the frontend.
-
 ## Cost
-Hosting plus Cognito, AppSync and DynamoDB on-demand at low traffic, all inside the free tier: about $0/month. No paid AI calls, no SMS (email-only auth).
+Static hosting only, inside the Amplify free tier: about $0/month. No AI calls, no database.
+
+## Optional cloud sync (not deployed)
+The `amplify/` folder defines an Amplify Gen 2 backend (Cognito email sign-in plus a DynamoDB `Draft` model with owner-only access) and `src/cloud.js` can sync drafts to it. The live site does not use it: it activates only when an `amplify_outputs.json` from a deployed backend is present. It has not been deployed or tested end to end.
 
 ## Privacy
-Without an account, drafts never leave your browser. With one, they are stored in your own owner-restricted record. Do not paste confidential material into any web tool.
+Do not paste confidential material into any web tool.

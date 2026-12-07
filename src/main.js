@@ -6,12 +6,12 @@ const app = initApp();
 const outputs = import.meta.glob('/amplify_outputs.json');
 const bar = document.getElementById('account');
 if (Object.keys(outputs).length === 0) {
-  bar.innerHTML = '<span class="muted-light">Local mode: drafts stay in this browser</span>';
+  bar.innerHTML = '<span class="muted-light">Private by design: your drafts stay in this browser</span>';
 } else {
   import('./cloud.js')
     .then((m) => m.initCloud(app))
     .catch((e) => {
       console.error('Cloud unavailable; running local-only', e);
-      bar.innerHTML = '<span class="muted-light">Offline mode: drafts stay in this browser</span>';
+      bar.innerHTML = '<span class="muted-light">Private by design: your drafts stay in this browser</span>';
     });
 }
