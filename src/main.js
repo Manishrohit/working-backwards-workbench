@@ -1,5 +1,17 @@
 import { initApp } from './app.js';
-import { initCloud } from './cloud.js';
 
 const app = initApp();
-initCloud(app).catch((e) => console.error('Cloud init failed; running local-only', e));
+
+// Only download the cloud code (Amplify, ~250 KB) when a backend has been deployed.
+const outputs = import.meta.glob('/amplify_outputs.json');
+const bar = document.getElementById('account');
+if (Object.keys(outputs).length === 0) {
+  bar.innerHTML = '<span class="muted-light">Local mode: drafts stay in this browser</span>';
+} else {
+  import('./cloud.js')
+    .then((m) => m.initCloud(app))
+    .catch((e) => {
+      console.error('Cloud unavailable; running local-only', e);
+      bar.innerHTML = '<span class="muted-light">Offline mode: drafts stay in this browser</span>';
+    });
+}

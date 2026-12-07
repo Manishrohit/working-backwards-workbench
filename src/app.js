@@ -2,7 +2,7 @@ export function initApp(){
 'use strict';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const store={get(k,d){try{return JSON.parse(localStorage.getItem('wb_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('wb_'+k,JSON.stringify(v))}catch(e){}notify(k)}};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('wb_'+k))??d}catch(e){return d}},set(k,v){clearTimeout(this._t&&this._t[k]);(this._t=this._t||{})[k]=setTimeout(()=>{try{localStorage.setItem('wb_'+k,JSON.stringify(v))}catch(e){}notify(k)},k==='doc'?0:250)}};
 let listener=()=>{};function notify(k){if(!muted)listener(k)}
 let muted=false;
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/markdown'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
@@ -87,8 +87,9 @@ function animateScore(to){
   $('#delta').style.color=d>0?'#14532d':'#b91c1c';
   $('#bar').style.width=to+'%';$('#bar').style.background=to>=80?'#2e7d32':to>=60?'#d97706':'#c62828';
 }
+let saveT=0;
 function runLint(){
-  const t=doc.value;store.set('doc',t);
+  const t=doc.value;clearTimeout(saveT);saveT=setTimeout(()=>store.set('doc',t),400);
   if(!t.trim()){shown=0;baseline=null;$('#delta').textContent='';$('#bar').style.width='0';$('#scoreNum').textContent='--';$('#meta').textContent='Paste text to begin';$('#checks').innerHTML='';$('#findings').innerHTML='Nothing yet.';$('#preview').innerHTML='';return}
   const a=analyze(t);
   animateScore(a.score);
@@ -98,7 +99,8 @@ function runLint(){
   $('#preview').innerHTML=highlight(t,a.ranges)+'<div class="muted" style="margin-top:10px;font-size:12px">'+['w:vague word','p:passive','n:claim without number','l:long sentence'].map(x=>{const[k,l]=x.split(':');return `<button class="leg ${hidden.has(k)?'off':''}" data-leg="${k}" aria-pressed="${!hidden.has(k)}"><span class="sw ${k}">${l}</span></button>`}).join(' ')+'</div>';
   applyHidden();
 }
-doc.value=store.get('doc','');doc.oninput=runLint;
+doc.value=store.get('doc','');let lintT=0;
+doc.oninput=()=>{clearTimeout(lintT);const n=doc.value.length;if(n<4000)runLint();else lintT=setTimeout(runLint,Math.min(300,60+n/200))};
 function openPop(m){
   const kind=m.className,st=+m.dataset.s,en=+m.dataset.e,word=m.textContent;
   let html='';
