@@ -79,9 +79,11 @@ const doc=$('#doc');
 let shown=0,baseline=null,raf=0;
 function animateScore(to){
   const sn=$('#scoreNum');const from=shown;cancelAnimationFrame(raf);
+  const paint=v=>{sn.textContent=v;sn.style.color=v>=80?'#14532d':v>=60?'#b45309':'#b91c1c'};
+  if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){shown=to;paint(to)}else{
   const t0=performance.now();
   const step=t=>{const k=Math.min(1,(t-t0)/450);shown=Math.round(from+(to-from)*k);sn.textContent=shown;sn.style.color=shown>=80?'#14532d':shown>=60?'#b45309':'#b91c1c';if(k<1)raf=requestAnimationFrame(step)};
-  raf=requestAnimationFrame(step);
+  raf=requestAnimationFrame(step)}
   if(baseline===null)baseline=to;
   const d=to-baseline;$('#delta').textContent=d===0?'':(d>0?'▲ +'+d:'▼ '+d)+' since your first check';
   $('#delta').style.color=d>0?'#14532d':'#b91c1c';
