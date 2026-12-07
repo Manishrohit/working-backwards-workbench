@@ -21,13 +21,14 @@ const IRREG='made|done|seen|given|taken|built|known|shown|written|chosen|held|ru
 const PASSIVE=new RegExp('\\b(is|are|was|were|be|been|being)\\s+(\\w+ly\\s+)?(\\w+ed|'+IRREG+')\\b','gi');
 const SECTIONS=[['Problem / customer',/problem|customer|pain|need/i],['Tenets / principles',/tenet|principle/i],['Options / alternatives',/option|alternative|tradeoff|trade-off/i],['Ask / recommendation',/\bask\b|recommend|proposal|we request|decision/i],['Risks',/risk|mitigat|dependenc/i],['Metrics / success',/metric|success|measure|goal|kpi/i]];
 function sentences(t){return t.replace(/\s+/g,' ').split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/).filter(s=>s.trim())}
+const ignored=new Set(store.get('ignored',[]));
 function analyze(text){
   const words=(text.match(/\b[\w'-]+\b/g)||[]);
   const sents=sentences(text);
   const finds=[],ranges=[];
   const wRe=new RegExp('\\b('+WEASEL.map(w=>w.replace(/[-]/g,'\\-')).join('|')+')\\b','gi');
   let m,counts={};
-  while((m=wRe.exec(text))){const k=m[0].toLowerCase();counts[k]=(counts[k]||0)+1;ranges.push([m.index,m.index+m[0].length,'w'])}
+  while((m=wRe.exec(text))){const k=m[0].toLowerCase();if(ignored.has(k))continue;counts[k]=(counts[k]||0)+1;ranges.push([m.index,m.index+m[0].length,'w'])}
   const wTotal=Object.values(counts).reduce((a,b)=>a+b,0);
   if(wTotal)finds.push({k:'w',hi:wTotal>5,t:`<b>${wTotal} vague word(s):</b> ${Object.entries(counts).map(([k,v])=>`${esc(k)}${v>1?' ×'+v:''}`).join(', ')}. Replace with a number, a date, or a named source.`});
   let pCount=0;
@@ -108,8 +109,8 @@ function openPop(m){
   let html='';
   if(kind==='w'){
     const opts=FIX[word.toLowerCase()]||['[add a number]'];
-    html=`<div class="pt">Replace "<b>${esc(word)}</b>"</div>`+opts.map((o,i)=>`<button data-i="${i}">${o===''?'Delete it':esc(o)}</button>`).join('')+`<button class="ghost" data-i="-1">Keep</button>`;
-    pop.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;closePop();if(i<0)return;
+    html=`<div class="pt">Replace "<b>${esc(word)}</b>"</div>`+opts.map((o,i)=>`<button data-i="${i}">${o===''?'Delete it':esc(o)}</button>`).join('')+`<button class="ghost" data-i="-1">Keep this one</button><button class="ghost" data-i="-2">Never flag "${esc(word.toLowerCase())}"</button>`;
+    pop.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;closePop();if(i===-2){ignored.add(word.toLowerCase());store.set('ignored',[...ignored]);runLint();return}if(i<0)return;
       let rep=opts[i];if(/^[A-Z]/.test(word)&&rep)rep=rep[0].toUpperCase()+rep.slice(1);
       let nt=doc.value.slice(0,st)+rep+doc.value.slice(en);
       nt=nt.replace(/ {2,}/g,' ').replace(/ ([.,;])/g,'$1');
@@ -133,6 +134,7 @@ document.addEventListener('mousedown',e=>{if(!pop.hidden&&!pop.contains(e.target
 $('#findings').addEventListener('click',e=>{const f=e.target.closest('.find[data-k]');if(!f)return;const m=$('#preview mark.'+f.dataset.k);if(m){m.scrollIntoView({block:'center',behavior:'smooth'});m.focus({preventScroll:true});m.classList.add('flash');setTimeout(()=>m.classList.remove('flash'),1200)}});
 $('#sample').onclick=()=>{doc.value=SAMPLE;runLint()};
 $('#clear').onclick=()=>{doc.value='';runLint()};
+$('#resetIgnored').onclick=()=>{ignored.clear();store.set('ignored',[]);runLint()};
 runLint();
 
 /* ---------- generic form helper ---------- */
