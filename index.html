@@ -9,54 +9,58 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
   <h1>Working Backwards Workbench</h1>
   <p class="sub">Write sharper docs before the review, not during it. Everything runs in your browser; nothing is uploaded.</p>
   <div id="account" class="account"></div>
-  <nav role="tablist">
-    <button role="tab" data-tab="lint" class="active">Doc Linter</button>
-    <button role="tab" data-tab="prfaq">PRFAQ Builder</button>
-    <button role="tab" data-tab="incident">Incident Review</button>
+  <nav role="tablist" aria-label="Tools">
+    <button role="tab" aria-controls="lint" data-tab="lint" class="active" aria-selected="true">Doc Linter</button>
+    <button role="tab" aria-controls="prfaq" data-tab="prfaq" aria-selected="false">PRFAQ Builder</button>
+    <button role="tab" aria-controls="incident" data-tab="incident" aria-selected="false">Incident Review</button>
   </nav>
 </header>
-<main>
-<section id="lint" class="panel active">
+<main id="main">
+<section id="lint" class="panel active" role="tabpanel">
   <div class="row">
     <div class="col">
       <div class="toolbar">
         <button id="sample">Load sample</button>
         <button id="clear" class="ghost">Clear</button>
+        <button id="copyFixed" class="ghost">Copy text</button>
+        <button id="copySummary" class="ghost" title="Copy a short score summary to share">Copy score summary</button>
         <button id="resetIgnored" class="ghost" title="Flag every word again">Reset ignored words</button>
       </div>
       <textarea id="doc" placeholder="Paste your narrative here..." aria-label="Document text"></textarea>
     </div>
     <div class="col">
-      <div class="score"><div id="scoreNum">--</div><div style="flex:1"><strong>Clarity score</strong> <span id="delta"></span><div class="track"><div id="bar"></div></div><span id="meta" class="muted">Paste text to begin</span></div></div>
+      <p id="langNote" class="note" role="status" hidden>This text does not look like English. The checks are written for English, so no score is shown. The other two tools still work in any language.</p>
+      <div class="score"><div id="scoreNum">--</div><div style="flex:1"><strong>Clarity score</strong> <span id="delta"></span><div class="track"><div id="bar"></div></div><span id="meta" class="muted" aria-live="polite">Paste text to begin</span></div></div>
       <div id="checks"></div>
-      <h3>Findings <span class="muted" style="font-weight:400;font-size:13px">(click one to jump to it; click a highlight to fix it)</span></h3>
-      <div id="findings" class="muted">Nothing yet.</div>
+      <h2 id="fh" style="font-size:16px">Findings <span class="muted" style="font-weight:400;font-size:13px">(click one to jump to it; click a highlight to fix it)</span></h2>
+      <div id="findings" class="muted" role="region" aria-labelledby="fh">Nothing yet.</div>
       <h3>Highlighted text</h3>
       <div id="preview" class="preview"></div>
     </div>
   </div>
 </section>
 
-<section id="prfaq" class="panel">
+<section id="prfaq" class="panel" role="tabpanel">
   <div class="row">
     <div class="col" id="prfaqForm"></div>
     <div class="col">
-      <div class="toolbar"><button id="prCopy">Copy markdown</button><button id="prDl" class="ghost">Download .md</button></div>
+      <div class="toolbar"><button id="prEx" class="ghost">Load example</button><button id="prCopy">Copy markdown</button><button id="prDl" class="ghost">Download .md</button></div>
       <div id="prProg"></div><div id="prChecks"></div>
       <pre id="prOut" class="out"></pre>
     </div>
   </div>
 </section>
 
-<section id="incident" class="panel">
+<section id="incident" class="panel" role="tabpanel">
   <div class="row">
     <div class="col" id="incForm"></div>
     <div class="col">
-      <div class="toolbar"><button id="inCopy">Copy markdown</button><button id="inDl" class="ghost">Download .md</button></div>
+      <div class="toolbar"><button id="inEx" class="ghost">Load example</button><button id="inCopy">Copy markdown</button><button id="inDl" class="ghost">Download .md</button></div>
       <div id="inProg"></div><div id="inChecks"></div>
       <pre id="inOut" class="out"></pre>
     </div>

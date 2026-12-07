@@ -6,11 +6,15 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('wb_'+k))??d}ca
 let listener=()=>{};function notify(k){if(!muted)listener(k)}
 let muted=false;
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/markdown'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
-function copy(text,btn){navigator.clipboard.writeText(text).then(()=>{const t=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=t,1200)})}
+function copy(text,btn){
+  const done=ok=>{const t=btn.dataset.t||btn.textContent;btn.dataset.t=t;btn.textContent=ok?'Copied':'Copy failed: select and copy manually';setTimeout(()=>btn.textContent=t,1600)};
+  const legacy=()=>{try{const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();done(ok)}catch(e){done(false)}};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(()=>done(true),legacy);else legacy();
+}
 
 /* tabs */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('nav button').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',x===b)});
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===b.dataset.tab));
 });
 
@@ -20,10 +24,32 @@ const CLAIM=/\b(increase[sd]?|decrease[sd]?|reduce[sd]?|improve[sd]?|faster|slow
 const IRREG='made|done|seen|given|taken|built|known|shown|written|chosen|held|run|set|found|kept|sent|lost|left|put|told|thought|brought|bought|begun|broken|driven|gone';
 const PASSIVE=new RegExp('\\b(is|are|was|were|be|been|being)\\s+(\\w+ly\\s+)?(\\w+ed|'+IRREG+')\\b','gi');
 const SECTIONS=[['Problem / customer',/problem|customer|pain|need/i],['Tenets / principles',/tenet|principle/i],['Options / alternatives',/option|alternative|tradeoff|trade-off/i],['Ask / recommendation',/\bask\b|recommend|proposal|we request|decision/i],['Risks',/risk|mitigat|dependenc/i],['Metrics / success',/metric|success|measure|goal|kpi/i]];
-function sentences(t){return t.replace(/\s+/g,' ').split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/).filter(s=>s.trim())}
+const WORD=/[\p{L}\p{N}][\p{L}\p{M}\p{N}'\u2019-]*/gu;
+const countWords=t=>(t.match(WORD)||[]).length;
+function segment(t,start,out){
+  const re=/(?:[^.!?]|[.!?]+(?=[^\s]))+[.!?]*/g;let m;
+  while((m=re.exec(t))){
+    const raw=m[0],lead=raw.length-raw.trimStart().length,txt=raw.trim();
+    if(txt&&countWords(txt)>0)out.push({s:txt,i:start+m.index+lead});
+    if(m[0].length===0)re.lastIndex++;
+  }
+}
+function sentences(t){
+  const out=[];let idx=0,pStart=-1,pEnd=0;
+  const flush=()=>{if(pStart>=0){segment(t.slice(pStart,pEnd),pStart,out);pStart=-1}};
+  for(const line of t.split('\n')){
+    const tr=line.trim(),wc=countWords(tr);
+    if(!tr)flush();
+    else if(wc<=6&&!/[.!?:;,]$/.test(tr)){flush();out.push({s:tr,i:idx+line.indexOf(tr)})}
+    else{if(pStart<0)pStart=idx;pEnd=idx+line.length}
+    idx+=line.length+1;
+  }
+  flush();return out;
+}
+function latinShare(t){const l=(t.match(/\p{L}/gu)||[]);if(!l.length)return 1;return l.filter(c=>/[A-Za-z\u00C0-\u024F]/.test(c)).length/l.length}
 const ignored=new Set(store.get('ignored',[]));
 function analyze(text){
-  const words=(text.match(/\b[\w'-]+\b/g)||[]);
+  const words=text.match(WORD)||[];
   const sents=sentences(text);
   const finds=[],ranges=[];
   const wRe=new RegExp('\\b('+WEASEL.map(w=>w.replace(/[-]/g,'\\-')).join('|')+')\\b','gi');
@@ -34,10 +60,9 @@ function analyze(text){
   let pCount=0;
   while((m=PASSIVE.exec(text))){pCount++;ranges.push([m.index,m.index+m[0].length,'p'])}
   if(pCount)finds.push({k:'p',hi:pCount>4,t:`<b>${pCount} passive construction(s).</b> Say who does what: "the team will ship" beats "it will be shipped".`});
-  let long=0,noNum=0,pos=0;
-  sents.forEach(s=>{
-    const i=text.indexOf(s,pos);if(i<0)return;pos=i+s.length;
-    const n=(s.match(/\b[\w'-]+\b/g)||[]).length;
+  let long=0,noNum=0;
+  sents.forEach(({s,i})=>{
+    const n=countWords(s);
     if(n>30){long++;ranges.push([i,i+s.length,'l'])}
     if(CLAIM.test(s)&&!/\d/.test(s)){noNum++;ranges.push([i,i+s.length,'n'])}
   });
@@ -47,9 +72,10 @@ function analyze(text){
   const missing=sec.filter(s=>!s[1]).map(s=>s[0]);
   if(words.length>40&&missing.length)finds.push({hi:missing.length>3,t:`<b>Sections not detected:</b> ${missing.join(', ')}.`});
   const avg=sents.length?words.length/sents.length:0;
+  const latin=latinShare(text);
   let score=100-Math.min(30,wTotal*2)-Math.min(15,pCount*2)-Math.min(15,long*3)-Math.min(20,noNum*4)-(words.length>40?missing.length*4:0);
   score=Math.max(0,Math.round(score));
-  return{words:words.length,sents:sents.length,avg,minutes:Math.max(1,Math.round(words.length/238)),finds,ranges,sec,score};
+  return{latin,words:words.length,sents:sents.length,avg,minutes:Math.max(1,Math.round(words.length/238)),finds,ranges,sec,score};
 }
 function highlight(text,ranges){
   const pri={n:1,l:0,p:2,w:3};
@@ -59,7 +85,7 @@ function highlight(text,ranges){
   long.forEach(([a,b,c])=>{for(let i=a;i<b;i++)cls[i]=c});
   marks.forEach(([a,b,c])=>{for(let i=a;i<b;i++)if(!cls[i]||pri[c]>=pri[cls[i]])cls[i]=c});
   let out='',cur='',buf='',start=0;
-  const flush=(end)=>{if(!buf)return;out+=cur?`<mark class="${cur}" tabindex="0" data-s="${start}" data-e="${end}">${esc(buf)}</mark>`:esc(buf);buf=''};
+  const flush=(end)=>{if(!buf)return;out+=(cur&&buf.trim())?`<mark class="${cur}" tabindex="0" role="button" data-s="${start}" data-e="${end}">${esc(buf)}</mark>`:esc(buf);buf=''};
   for(let i=0;i<text.length;i++){if(cls[i]!==cur){flush(i);cur=cls[i];start=i}buf+=text[i]}
   flush(text.length);return out;
 }
@@ -77,7 +103,7 @@ function applyHidden(){const p=$('#preview');['w','p','n','l'].forEach(k=>p.clas
 const pop=document.createElement('div');pop.id='pop';pop.hidden=true;document.body.appendChild(pop);
 function closePop(){pop.hidden=true;pop.onclick=null;pop.innerHTML=''}
 const doc=$('#doc');
-let shown=0,baseline=null,raf=0;
+let shown=0,baseline=null,raf=0,lastA=null;
 function animateScore(to){
   const sn=$('#scoreNum');const from=shown;cancelAnimationFrame(raf);
   const paint=v=>{sn.textContent=v;sn.style.color=v>=80?'#14532d':v>=60?'#b45309':'#b91c1c'};
@@ -93,8 +119,12 @@ function animateScore(to){
 let saveT=0;
 function runLint(){
   const t=doc.value;clearTimeout(saveT);saveT=setTimeout(()=>store.set('doc',t),400);
-  if(!t.trim()){shown=0;baseline=null;$('#delta').textContent='';$('#bar').style.width='0';$('#scoreNum').textContent='--';$('#meta').textContent='Paste text to begin';$('#checks').innerHTML='';$('#findings').innerHTML='Nothing yet.';$('#preview').innerHTML='';return}
+  if(!t.trim()){lastA=null;$('#langNote').hidden=true;shown=0;baseline=null;$('#delta').textContent='';$('#bar').style.width='0';$('#scoreNum').textContent='--';$('#meta').textContent='Paste text to begin';$('#checks').innerHTML='';$('#findings').innerHTML='Nothing yet.';$('#preview').innerHTML='';return}
   const a=analyze(t);
+  const foreign=a.latin<0.5&&a.words>5;
+  $('#langNote').hidden=!foreign;
+  if(foreign){cancelAnimationFrame(raf);shown=0;baseline=null;lastA=null;$('#scoreNum').textContent='n/a';$('#scoreNum').style.color='#5b6675';$('#delta').textContent='';$('#bar').style.width='0';$('#meta').textContent=a.words+' words';$('#checks').innerHTML='';$('#findings').innerHTML='';$('#preview').textContent=t;return}
+  lastA=a;
   animateScore(a.score);
   $('#meta').textContent=`${a.words} words · ${a.sents} sentences · avg ${a.avg.toFixed(1)} words/sentence · ~${a.minutes} min read`;
   $('#checks').innerHTML=a.sec.map(([n,ok])=>`<span class="chk ${ok?'ok':''}">${ok?'✓':'✗'} ${n}</span>`).join('');
@@ -134,6 +164,12 @@ document.addEventListener('mousedown',e=>{if(!pop.hidden&&!pop.contains(e.target
 $('#findings').addEventListener('click',e=>{const f=e.target.closest('.find[data-k]');if(!f)return;const m=$('#preview mark.'+f.dataset.k);if(m){m.scrollIntoView({block:'center',behavior:'smooth'});m.focus({preventScroll:true});m.classList.add('flash');setTimeout(()=>m.classList.remove('flash'),1200)}});
 $('#sample').onclick=()=>{doc.value=SAMPLE;runLint()};
 $('#clear').onclick=()=>{doc.value='';runLint()};
+$('#copyFixed').onclick=e=>copy(doc.value,e.target);
+$('#copySummary').onclick=e=>{
+  if(!lastA){copy('Try it: '+location.origin+location.pathname,e.target);return}
+  const d=lastA.score-(baseline??lastA.score);
+  const txt=`My document's clarity score: ${lastA.score}/100${d>0?' (up '+d+' points after fixes)':''}. ${lastA.words} words, ${lastA.finds.filter(f=>f.k).length} issue types left.\nChecked privately in the browser with Working Backwards Workbench: ${location.origin}${location.pathname}`;
+  copy(txt,e.target)};
 $('#resetIgnored').onclick=()=>{ignored.clear();store.set('ignored',[]);runLint()};
 runLint();
 
@@ -143,6 +179,8 @@ function fieldHTML(f,v){
   return `<label for="${id}">${f.l}${f.h?` <span class="hint">${f.h}</span>`:''}</label><div class="f"><textarea id="${id}" data-k="${f.k}" rows="3">${esc(v||'')}</textarea></div>`;
 }
 
+const PR_EX={cust:'Small shop owners who keep their own books',prob:'They spend 4 hours a week chasing late invoices, and 1 in 5 invoices is paid more than 30 days late.',head:'ShopPay Reminders gets small shops paid 10 days faster',sol:'A free tool that sends polite, automatic text reminders before and after an invoice is due.',quote:'I stopped chasing people. The money just arrives sooner. (shop owner)',start:'Sign up with a phone number and upload last month\'s invoices; reminders start the same day.',faqc:'Is it free? Yes, for up to 50 invoices a month.\nDo my customers need an app? No, they get a normal text message.',faqi:'What does it cost us to run? About $0.02 per invoice in SMS fees, covered by the paid tier.\nWhy now? Late payment is the top cash problem for small shops and SMS is now cheap enough.\nWhat could kill it? Customers who find reminders pushy; we will test message tone with 20 shops first.'};
+const IN_EX={title:'Checkout errors after a config change',impact:'1,200 customers saw payment errors for 38 minutes; about 140 orders were lost.',detect:'An alarm on payment error rate fired at 14:07 UTC.',tl:[{t:'14:02',e:'Config change deployed to all regions'},{t:'14:07',e:'Error-rate alarm fired'},{t:'14:15',e:'On-call identified the config change'},{t:'14:40',e:'Change rolled back; errors stopped'}],whys:['Payments failed','The new config pointed to a retired endpoint','The change went to all regions at once','There is no staged rollout for config changes','Config changes were not treated as releases'],fix:[{a:'Roll out config changes region by region with automatic rollback',o:'Platform team',d:'2027-01-31'},{a:'Add endpoint validation to the config deploy check',o:'Payments team',d:'2027-01-15'}],learn:'Config changes carry the same risk as code and need the same staged rollout.'};
 function prog(n,t,l){const p=Math.round(n/t*100);return `<div class="prog"><div class="track"><div style="width:${p}%"></div></div><span>${n}/${t} ${l}</span></div>`}
 /* ---------- PRFAQ ---------- */
 const PR=[
@@ -176,6 +214,7 @@ function prRun(){
   $('#prChecks').innerHTML=warn.length?warn.map(w=>`<span class="chk">✗ ${w}</span>`).join(''):'<span class="chk ok">✓ Looks review-ready</span>';
 }
 $('#prfaqForm').oninput=e=>{if(e.target.dataset.k){prData[e.target.dataset.k]=e.target.value;prRun()}};
+$('#prEx').onclick=()=>{Object.keys(prData).forEach(k=>delete prData[k]);Object.assign(prData,PR_EX);document.querySelectorAll('#prfaqForm textarea').forEach(t=>t.value=prData[t.dataset.k]||'');prRun()};
 $('#prCopy').onclick=e=>copy(prMd(),e.target);
 $('#prDl').onclick=()=>download('prfaq.md',prMd());
 prRun();
@@ -232,6 +271,7 @@ incEl.onclick=e=>{const t=e.target;let ch=true;
   else if(t.dataset.rmfx!==undefined&&inc.fix.length>1)inc.fix.splice(+t.dataset.rmfx,1);
   else ch=false;
   if(ch){incForm();incRun()}};
+$('#inEx').onclick=()=>{Object.assign(inc,JSON.parse(JSON.stringify(IN_EX)));incForm();incRun()};
 $('#inCopy').onclick=e=>copy(incMd(),e.target);
 $('#inDl').onclick=()=>download('incident-review.md',incMd());
 incForm();incRun();
